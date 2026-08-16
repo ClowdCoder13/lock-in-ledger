@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>lock_in_ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --primary:#0070d1; --primary-pressed:#0064b7; --primary-active:#004d8d; --on-primary:#ffffff;
+    --primary-light:#53b1ff;
+    --warning:#c81b3a;
+    --ink:#000000; --ink-deep:#121314; --ink-elevated:#181818;
+    --body-light:rgba(0,0,0,0.6); --mute-light:#6b6b6b; --ash-light:#cccccc;
+    --body-dark:rgba(255,255,255,0.7); --mute-dark:rgba(229,229,229,0.55); --ash-dark:rgba(229,229,229,0.2);
+    --canvas-light:#ffffff; --canvas-dark:#000000;
+    --surface-soft:#f3f3f3; --surface-card:#f5f7fa; --surface-filter:rgba(245,247,250,0.3);
+    --surface-dark-elevated:#121314; --surface-dark-card:#181818;
+    --hairline-light:#f3f3f3; --hairline-dark:rgba(229,229,229,0.2);
+    --on-dark:#ffffff; --on-dark-mute:#cccccc;
+    --r-sm:4px; --r-md:8px; --r-lg:16px; --r-full:9999px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--canvas-light); color:var(--ink);
+    font-family:'JetBrains Mono', monospace;
+    -webkit-font-smoothing:antialiased;
+  }
+  .display{ font-family:'JetBrains Mono', monospace; font-weight:300; }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+  h1,h2,h3{ font-family:'JetBrains Mono', monospace; font-weight:500; margin:0; }
+  .container{ max-width:1680px; margin:0 auto; padding:0 32px; }
+
+  /* ---------- Hero (2-col) ---------- */
+  .hero-grid{ display:grid; grid-template-columns:1fr 1fr; gap:40px; align-items:center; }
+  @media (max-width:900px){ .hero-grid{ grid-template-columns:1fr; } }
+  .streak-summary-card{ background:#fff; color:var(--ink); border:2px solid var(--ink); border-radius:var(--r-md); padding:26px 30px; }
+  .ssc-headline{ font-size:22px; font-weight:700; margin-bottom:14px; word-break:break-word; }
+  .ssc-list{ display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--mute-light); }
+  .ssc-threshold{ font-size:11px; color:var(--mute-light); margin-bottom:16px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .threshold-input{
+    width:52px; padding:4px 6px; border:1.3px solid var(--ash-light); border-radius:var(--r-sm);
+    font-family:'JetBrains Mono'; font-size:11px; text-align:center;
+  }
+  .heatmap-view-toggle{ display:flex; gap:8px; margin-bottom:16px; }
+
+  /* ---------- Primary dashboard (3-col) ---------- */
+  .dashboard-grid{ display:grid; grid-template-columns:1fr 1.2fr 0.85fr; gap:32px; align-items:stretch; }
+  @media (max-width:1100px){ .dashboard-grid{ grid-template-columns:1fr; } }
+  .dash-col{ display:flex; flex-direction:column; }
+  .dash-box{ flex:1; display:flex; flex-direction:column; }
+  .dash-box-center{ align-items:center; justify-content:center; }
+  .month-cal-grid{ display:grid; grid-template-columns:repeat(7,13px); gap:3px; }
+  .habit-heatmap-block{ margin-bottom:18px; }
+  .habit-heatmap-block:last-child{ margin-bottom:0; }
+  .habit-heatmap-label{ font-size:11px; font-weight:700; text-transform:uppercase; margin-bottom:8px; color:var(--mute-light); }
+
+  .goals-widget{ border:2px solid var(--ink); border-radius:var(--r-md); padding:24px; background:#fff; }
+  .goals-title{ font-weight:700; font-size:15px; margin-bottom:20px; }
+  .donut-wrap{ position:relative; width:100%; max-width:230px; margin:0 auto; }
+  .donut-center{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:26px; font-weight:700; color:var(--ink); }
+  a{color:inherit;}
+  .prompt{ color:var(--primary); font-weight:700; margin-right:8px; }
+  .cmt{ color:var(--mute-light); font-size:12px; }
+  .band-dark .cmt{ color:var(--on-dark-mute); }
+
+  /* ---------- Primary nav ---------- */
+  .primary-nav{
+    background:var(--canvas-dark); color:var(--on-dark); min-height:60px;
+    display:flex; align-items:center; padding:12px 24px; gap:16px; flex-wrap:wrap;
+    justify-content:space-between; position:sticky; top:0; z-index:10;
+  }
+  .nav-wordmark{ font-weight:700; font-size:15px; letter-spacing:0; display:flex; align-items:center; gap:10px;}
+  .nav-wordmark .brackets{ color:var(--primary-light); }
+  .nav-wordmark .dot{width:8px;height:8px;border-radius:50%;background:var(--warning); flex-shrink:0;}
+  .nav-wordmark .dot.on{background:#4CC38A;}
+  .nav-status{ font-size:11px; color:var(--on-dark-mute); text-transform:uppercase; letter-spacing:0.03em;}
+  .nav-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+  .pill-ghost-dark{
+    background:transparent; color:var(--on-dark); border:1px solid var(--hairline-dark);
+    padding:8px 16px; border-radius:var(--r-full); font-family:'JetBrains Mono'; font-weight:600; font-size:11px;
+    letter-spacing:0.03em; cursor:pointer; text-transform:uppercase;
+  }
+  .pill-ghost-dark:hover{ border-color:var(--on-dark); }
+
+  /* ---------- Bands ---------- */
+  .band{ padding: 48px 0; }
+  .band-dark{ background:var(--canvas-dark); color:var(--on-dark); }
+  .band-light{ background:var(--canvas-light); color:var(--ink); }
+  .band-blue{ background:var(--primary); color:var(--on-primary); }
+
+  /* ---------- Hero ---------- */
+  .hero-stat{ font-size:64px; line-height:1; letter-spacing:-1px; font-weight:300; }
+  .hero-stat .sep{ color:var(--primary); }
+  .hero-stat .total{ color:var(--on-dark-mute); font-size:32px; }
+  .hero-bar-track{ height:6px; background:var(--hairline-dark); border-radius:var(--r-full); margin-top:20px; max-width:420px; }
+  .hero-bar-fill{ height:100%; background:var(--primary); border-radius:var(--r-full); }
+  .hero-bar-label{ margin-top:10px; }
+
+  /* ---------- Section headers ---------- */
+  .var-label{
+    display:inline-block; font-family:'JetBrains Mono', monospace; font-size:11px; font-weight:700;
+    text-transform:lowercase; letter-spacing:0.02em; color:var(--primary); margin-bottom:14px;
+  }
+  .band-dark .var-label{ color:var(--primary-light); }
+
+  .card, .goals-widget, .streak-summary-card{
+    background:#fff; border:2px solid var(--ink); border-radius:var(--r-md); padding:24px;
+  }
+  .card-dark{
+    background:var(--surface-dark-card); border:2px solid rgba(255,255,255,0.22); border-radius:var(--r-md);
+    padding:24px; color:var(--on-dark);
+  }
+
+  /* ---------- Habit rows (today entry) ---------- */
+  .habit-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 0; border-bottom:1px solid var(--hairline-light);}
+  .habit-row:last-child{ border-bottom:none; }
+  .habit-name{ font-weight:500; font-size:14px; }
+  .habit-name .type-tag{ font-size:10px; color:var(--mute-light); margin-left:8px; text-transform:uppercase;}
+  .derived-status{ font-size:12px; font-weight:700; color:var(--mute-light); }
+  .derived-status.ok{ color:#1FA971; }
+  .derived-status.bad{ color:var(--warning); }
+
+  .toggle{ width:50px; height:26px; border-radius:var(--r-full); background:var(--ash-light); position:relative; cursor:pointer; flex-shrink:0; transition:background .15s;}
+  .toggle .knob{ position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 2px rgba(0,0,0,0.2);}
+  .toggle.active{ background:var(--primary); }
+  .toggle.active .knob{ left:26px; }
+
+  .num-input-wrap{ display:flex; align-items:center; gap:8px; }
+  .num-input{ width:76px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:13px; background:#fff;}
+  .unit{ font-size:11px; color:var(--mute-light); }
+
+  textarea#notesInput{
+    width:100%; min-height:60px; margin-top:14px; padding:12px 14px; border:1.5px solid var(--ink);
+    border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:13px; resize:vertical; background:#fff;
+  }
+  .save-row{ display:flex; justify-content:space-between; align-items:center; margin-top:16px; gap:12px; flex-wrap:wrap;}
+  .saved-msg{ font-size:11px; color:var(--primary); opacity:0; transition:opacity .2s; font-weight:700; text-transform:uppercase;}
+  .saved-msg.show{ opacity:1; }
+
+  /* ---------- Buttons ---------- */
+  .btn-primary{
+    background:var(--primary); color:var(--on-primary); border:none; padding:12px 26px; height:46px;
+    font-family:'JetBrains Mono'; font-weight:700; font-size:12px; letter-spacing:0.03em; text-transform:uppercase;
+    border-radius:var(--r-full); cursor:pointer;
+  }
+  .btn-primary:hover{ background:var(--primary-pressed); }
+  .btn-secondary{
+    background:transparent; color:var(--ink); border:1.5px solid var(--ash-light); padding:9px 22px;
+    font-family:'JetBrains Mono'; font-weight:700; font-size:11px; text-transform:uppercase; border-radius:var(--r-full); cursor:pointer;
+  }
+  .btn-secondary:hover{ border-color:var(--ink); }
+  .btn-text-danger{ background:none; border:none; color:var(--warning); font-family:'JetBrains Mono'; font-weight:700; font-size:11px; text-transform:uppercase; cursor:pointer; padding:0;}
+  .btn-preset{
+    background:var(--surface-soft); color:var(--ink); border:1px dashed var(--ash-light); padding:6px 12px;
+    font-family:'JetBrains Mono'; font-size:11px; border-radius:var(--r-full); cursor:pointer;
+  }
+  .btn-preset:hover{ border-color:var(--primary); color:var(--primary); }
+
+  /* ---------- Streak / goal cards ---------- */
+  .streaks-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+  .streak-card .top-row{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px;}
+  .streak-card .name{ font-weight:600; font-size:13px; }
+  .streak-card .flame{ font-size:20px; font-weight:600; color:var(--primary); }
+  .streak-card .flame small{ font-size:10px; color:var(--on-dark-mute); font-weight:400; margin-left:2px;}
+  .goal-bar-track{ height:6px; background:var(--ash-dark); border-radius:var(--r-full); margin-top:4px;}
+  .goal-bar-fill{ height:100%; background:var(--primary); border-radius:var(--r-full); }
+  .streak-card .meta{ font-size:11px; color:var(--on-dark-mute); margin-top:8px; }
+
+  /* ---------- Heatmap ---------- */
+  .heatmap-controls{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;}
+  .filter-pill{
+    padding:7px 14px; border-radius:var(--r-full); font-size:11px; font-family:'JetBrains Mono'; font-weight:600;
+    cursor:pointer; background:var(--surface-filter); border:1px solid var(--hairline-light); color:var(--ink); text-transform:uppercase;
+  }
+  .filter-pill.active{ background:var(--canvas-light); border:1.5px solid var(--ink); }
+  .heatmap-scroll{ overflow-x:auto; padding-bottom:6px; }
+  .heatmap-grid{ display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,12px); gap:3px; }
+  .year-strip-scroll{ overflow-x:auto; padding-bottom:4px; }
+  .year-strip-grid{ display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,11px); gap:2px; }
+  .hcell{ width:12px; height:12px; border-radius:var(--r-sm); background:var(--surface-soft); border:1px solid var(--hairline-light);}
+  .hcell.future{ background:transparent; border:1px dashed var(--ash-light);}
+  .hcell.done{ background:var(--primary); border-color:var(--primary-pressed);}
+  .heatmap-legend{ display:flex; align-items:center; gap:8px; margin-top:12px; font-size:10px; color:var(--mute-light); text-transform:uppercase;}
+
+  /* ---------- Weekly diagnostic ---------- */
+  .week-row{ display:grid; grid-template-columns:110px 1fr 46px; align-items:center; gap:14px; padding:9px 0; border-bottom:1px dashed var(--hairline-light);}
+  .week-row:last-child{ border-bottom:none; }
+  .week-label{ font-weight:600; font-size:12px; }
+  .week-range{ display:block; color:var(--mute-light); font-size:10px; }
+  .week-bar-track{ height:10px; background:var(--surface-soft); border-radius:var(--r-full); overflow:hidden;}
+  .week-bar-fill{ height:100%; background:var(--primary); }
+  .week-bar-fill.low{ background:var(--warning); }
+  .week-pct{ font-size:12px; text-align:right; font-weight:700; }
+
+  /* ---------- Jupyter-style cell chrome ---------- */
+  /* (removed: jupyter-style cell chrome — simplified per feedback) */
+
+  /* ---------- Analysis ---------- */
+  .analysis-controls{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  select{ font-family:'JetBrains Mono'; font-size:11px; padding:8px 12px; border:1.5px solid var(--ink); border-radius:var(--r-sm); background:#fff; text-transform:uppercase;}
+  label.chk{ display:flex; align-items:center; gap:6px; font-size:11px; text-transform:uppercase; }
+  canvas#analysisChart{ max-height:280px; }
+  .analysis-stat{ margin-top:14px; font-size:12px; color:var(--mute-light); }
+
+  /* ---------- Correlation matrix ---------- */
+  .corr-wrap{ overflow-x:auto; }
+  .corr-table{ border-collapse:separate; border-spacing:4px; font-size:11px; }
+  .corr-table th, .corr-table td{ padding:0; text-align:center; }
+  .corr-table th{ font-weight:700; font-size:10px; padding:4px 6px; color:var(--mute-light); text-transform:none; }
+  .corr-table th.rowhead{ text-align:right; padding-right:10px; }
+  .corr-cell{ width:54px; height:38px; font-weight:700; border-radius:6px; }
+
+  /* ---------- Describe table (pandas-style) ---------- */
+  .describe-wrap{ overflow-x:auto; border-radius:var(--r-sm); overflow:hidden; border:1px solid var(--hairline-light); }
+  table.describe-table{ border-collapse:collapse; font-size:12px; width:100%; }
+  table.describe-table th, table.describe-table td{ padding:9px 18px; text-align:right; white-space:nowrap; }
+  table.describe-table th:first-child, table.describe-table td:first-child{ text-align:left; color:var(--mute-light); }
+  table.describe-table thead th{ color:var(--on-primary); font-weight:700; background:var(--primary); }
+  table.describe-table thead th:first-child{ color:var(--on-primary); }
+  table.describe-table tbody tr:nth-child(even){ background:var(--surface-soft); }
+  table.describe-table tbody th{ font-weight:600; color:var(--mute-light); background:transparent; }
+
+  /* ---------- Manage habits ---------- */
+  .manage-row{ display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px dashed var(--hairline-light); flex-wrap:wrap;}
+  .manage-row input[type=text]{ flex:1; min-width:120px; padding:8px 10px; border:1.3px solid var(--ash-light); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:12px;}
+  .manage-row .goal-input{ width:56px; padding:8px 8px; border:1.3px solid var(--ash-light); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:11px;}
+  .manage-row .type-tag{ font-size:10px; color:var(--mute-light); background:var(--surface-soft); padding:4px 8px; border-radius:var(--r-full); text-transform:uppercase;}
+  .manage-row .goal-label{ font-size:10px; color:var(--mute-light); text-transform:uppercase;}
+  .add-habit-form{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; align-items:center;}
+  .add-habit-form input[type=text]{ flex:1; min-width:160px; padding:10px 12px; border:1.5px solid var(--ink); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:12px;}
+  .add-habit-form input[type=number]{ width:90px; padding:10px 10px; border:1.5px solid var(--ink); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:12px;}
+  .presets-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px dashed var(--hairline-light);}
+
+  .empty-note{ font-size:12px; color:var(--mute-light); padding:8px 0;}
+  .empty-note::before{ content:"// "; }
+  .band-dark .empty-note{ color:var(--on-dark-mute); }
+  .note-banner{
+    background:var(--surface-soft); border-radius:var(--r-md); padding:12px 16px; font-size:11px;
+    color:var(--mute-light); line-height:1.7; margin-bottom:36px;
+  }
+  .note-banner::before{ content:"// "; }
+
+  /* ---------- Footer ---------- */
+  .footer-band{ padding:40px 0; }
+  .footer-wordmark{ font-size:15px; font-weight:700; margin-bottom:8px;}
+  .footer-fine{ font-size:11px; color:rgba(255,255,255,0.75); line-height:1.7; max-width:520px;}
+  .footer-fine::before{ content:"// "; }
+</style>
+</head>
+<body>
+
+  <nav class="primary-nav">
+    <div class="nav-wordmark"><span class="brackets">&lt;&gt;</span> lock_in_ledger <span class="dot" id="fileDot"></span></div>
+    <div class="nav-status" id="fileStatusText">not_connected</div>
+    <div class="nav-actions">
+      <button class="pill-ghost-dark" id="btnSync" style="display:none;">sync now</button>
+      <button class="pill-ghost-dark" id="btnDisconnect" style="display:none;">disconnect</button>
+    </div>
+  </nav>
+
+  <section class="band band-light" id="connectGate">
+    <div class="container">
+      <div class="note-banner">connect the ledger to your google sheet backend — see SETUP.md if you haven't deployed one yet</div>
+      <div class="var-label">connect</div>
+      <div class="card" style="max-width:480px;">
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <input type="text" id="endpointInput" placeholder="apps script web app url" style="padding:10px 12px; border:1.5px solid var(--ink); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:12px;">
+          <input type="text" id="secretInput" placeholder="secret key" style="padding:10px 12px; border:1.5px solid var(--ink); border-radius:var(--r-sm); font-family:'JetBrains Mono'; font-size:12px;">
+          <button class="btn-primary" id="btnDoConnect" style="align-self:flex-start;">connect</button>
+          <div class="analysis-stat mono" id="connectError"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="appBody" style="display:none;">
+
+  <section class="band band-dark">
+    <div class="container">
+      <div class="hero-grid">
+        <div class="streak-summary-card">
+          <div class="ssc-headline mono" id="overallStreakLabel">overall_streak = 0 days</div>
+          <div class="ssc-threshold">
+            day counts if ≥ <input type="number" id="thresholdInput" class="threshold-input" min="1" max="100" value="70">% of habits done
+          </div>
+          <div class="ssc-list mono" id="habitStreakList"></div>
+        </div>
+        <div>
+          <div class="var-label">day_counter</div>
+          <div class="hero-stat mono">
+            <span id="dayCounter">—</span><span class="sep">/</span><span class="total" id="totalDaysLabel"></span>
+          </div>
+          <div class="hero-bar-track"><div class="hero-bar-fill" id="yearBarFill" style="width:0%"></div></div>
+          <div class="hero-bar-label cmt" id="yearBarLabel"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-light">
+    <div class="container">
+      <div class="dashboard-grid">
+        <div class="dash-col">
+          <div class="var-label">heatmap</div>
+          <div class="heatmap-view-toggle">
+            <button class="filter-pill active" id="btnHeatmapMonth">month</button>
+            <button class="filter-pill" id="btnHeatmapYear">year</button>
+          </div>
+          <div class="card dash-box" id="heatmapStack"></div>
+        </div>
+        <div class="dash-col">
+          <div class="var-label">analytics</div>
+          <div class="card dash-box">
+            <div class="analysis-controls" id="analysisControls"></div>
+            <canvas id="analysisChart"></canvas>
+            <div class="corr-wrap" id="analysisTable" style="display:none;"></div>
+            <div class="analysis-stat mono" id="analysisStat"></div>
+          </div>
+        </div>
+        <div class="dash-col">
+          <div class="var-label">daily_goals</div>
+          <div class="goals-widget dash-box dash-box-center">
+            <div class="donut-wrap">
+              <canvas id="goalsDonut"></canvas>
+              <div class="donut-center mono" id="goalsDonutCenter">0%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-light">
+    <div class="container">
+      <div class="var-label">today_log</div>
+      <div class="card">
+        <div id="habitRows"></div>
+        <textarea id="notesInput" placeholder="// notes"></textarea>
+        <div class="save-row">
+          <button class="btn-primary" id="btnSaveToday">log_today</button>
+          <span class="saved-msg" id="savedMsg">saved</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-dark">
+    <div class="container">
+      <div class="var-label">streaks</div>
+      <div class="streaks-grid" id="streakList"></div>
+    </div>
+  </section>
+
+  <section class="band band-light">
+    <div class="container">
+      <div class="var-label">weekly_diagnostic</div>
+      <div class="card">
+        <div id="weeklyList"></div>
+      </div>
+
+      <div style="height:28px;"></div>
+
+      <div class="var-label">manage_habits</div>
+      <div class="card">
+        <div id="manageList"></div>
+        <div class="add-habit-form">
+          <input type="text" id="newHabitName" placeholder="habit_name">
+          <select id="newHabitType">
+            <option value="boolean">bool</option>
+            <option value="numeric">numeric</option>
+            <option value="derived">derived</option>
+          </select>
+          <input type="text" id="newHabitUnit" placeholder="unit" style="width:64px;" title="unit for numeric habits, e.g. hrs, g, kcal">
+          <input type="number" id="newHabitGoal" placeholder="goal/target" title="monthly goal (bool) or daily target (numeric), optional">
+          <input type="number" id="newHabitPoints" placeholder="points" style="width:70px;" title="weight in the overall day score (bool/derived)">
+          <select id="newHabitSource" style="display:none;" title="numeric habit this derived habit reads from"></select>
+          <select id="newHabitOperator" style="display:none;" title="comparison used to decide met/not met">
+            <option value="gte">≥</option>
+            <option value="lte">≤</option>
+          </select>
+          <input type="number" id="newHabitTarget" placeholder="target" style="display:none; width:70px;" title="value the source must meet">
+          <button class="btn-secondary" id="btnAddHabit">add</button>
+        </div>
+        <div class="presets-row" id="presetsRow"></div>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  <footer class="band-blue footer-band">
+    <div class="container">
+      <div class="footer-wordmark mono">&lt;&gt; lock_in_ledger</div>
+      <div class="footer-fine">runs client-side · data lives in your own google sheet · reachable from any device you connect</div>
+    </div>
+  </footer>
+
+<script>
+/* ============================================================
+   STATE
+============================================================ */
+let state = {
+  habits: [
+    {id:'gym', name:'Gym', type:'boolean', goal:16},
+    {id:'sleep_hours', name:'Sleep hours', type:'numeric', unit:'hrs'},
+    {id:'diet_quality', name:'Diet quality', type:'numeric', unit:'/5'}
+  ],
+  settings: { overallThreshold: 70 },
+  logs: {} // { 'YYYY-MM-DD': { habitId: value, notes: '' } }
+};
+
+const HABIT_PRESETS = [
+  {name:'Sleep hours', type:'numeric', unit:'hrs'},
+  {name:'Gym', type:'boolean', goal:16, points:5},
+  {name:'Protein', type:'numeric', unit:'g'},
+  {name:'Calories', type:'numeric', unit:'kcal'},
+  {name:'Carbs', type:'numeric', unit:'g'},
+  {name:'Fats', type:'numeric', unit:'g'},
+  {name:'No alcohol', type:'boolean', goal:30, points:2.5},
+  {name:'Screen time', type:'numeric', unit:'hrs'},
+  {name:'10k steps', type:'boolean', goal:20, points:3},
+  {name:'Water', type:'numeric', unit:'L'},
+  {name:'Bed made', type:'boolean', goal:25, points:2},
+  {name:'Room tidy', type:'boolean', goal:20, points:2},
+  {name:'Texted family', type:'boolean', goal:20, points:1}
+];
+
+let API_URL = localStorage.getItem('ll_endpoint') || '';
+let API_KEY = localStorage.getItem('ll_key') || '';
+let analysisChart = null;
+let heatmapView = 'month';
+
+const $ = (id) => document.getElementById(id);
+const todayKey = () => fmtDate(new Date());
+
+function fmtDate(d){
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function parseKey(k){
+  const [y,m,d] = k.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function addDays(d, n){ const r = new Date(d); r.setDate(r.getDate()+n); return r; }
+
+/* ============================================================
+   INIT
+============================================================ */
+function init(){
+  $('btnSaveToday').onclick = saveTodayEntry;
+  $('btnAddHabit').onclick = addHabit;
+  $('newHabitType').onchange = updateAddHabitFormVisibility;
+  $('thresholdInput').onchange = (e)=>{
+    let v = Number(e.target.value);
+    if(isNaN(v) || v<1) v = 1;
+    if(v>100) v = 100;
+    e.target.value = v;
+    state.settings.overallThreshold = v;
+    renderStreakSummary();
+    saveToFile();
+  };
+  $('btnHeatmapMonth').onclick = ()=>{ heatmapView='month'; $('btnHeatmapMonth').classList.add('active'); $('btnHeatmapYear').classList.remove('active'); renderHeatmapStack(); };
+  $('btnHeatmapYear').onclick = ()=>{ heatmapView='year'; $('btnHeatmapYear').classList.add('active'); $('btnHeatmapMonth').classList.remove('active'); renderHeatmapStack(); };
+  $('btnDoConnect').onclick = connectToBackend;
+  $('btnSync').onclick = () => loadStateFromServer(true);
+  $('btnDisconnect').onclick = disconnectBackend;
+
+  renderPresets();
+  updateAddHabitFormVisibility();
+  $('thresholdInput').value = state.settings.overallThreshold;
+  updateYearProgress();
+
+  if(API_URL && API_KEY){
+    $('endpointInput').value = API_URL;
+    $('secretInput').value = API_KEY;
+    loadStateFromServer(false);
+  }
+}
+
+function updateYearProgress(){
+  const now = new Date();
+  const start = new Date(now.getFullYear(),0,1);
+  const dayOfYear = Math.floor((now-start)/86400000)+1;
+  const totalDays = ((now.getFullYear()%4===0 && now.getFullYear()%100!==0) || now.getFullYear()%400===0) ? 366 : 365;
+  $('dayCounter').textContent = dayOfYear;
+  $('totalDaysLabel').textContent = totalDays;
+  $('yearBarFill').style.width = `${(dayOfYear/totalDays*100).toFixed(1)}%`;
+  $('yearBarLabel').textContent = `${(dayOfYear/totalDays*100).toFixed(0)}% · ${now.getFullYear()}`;
+}
+
+/* ============================================================
+   BACKEND SYNC (Google Sheet via Apps Script — see SETUP.md)
+============================================================ */
+function setFileStatus(connected, text){
+  $('fileDot').classList.toggle('on', connected);
+  $('fileStatusText').textContent = text;
+}
+
+function connectToBackend(){
+  const url = $('endpointInput').value.trim();
+  const key = $('secretInput').value.trim();
+  if(!url || !key){
+    $('connectError').textContent = 'enter both the web app url and the secret key';
+    return;
+  }
+  API_URL = url; API_KEY = key;
+  loadStateFromServer(false);
+}
+
+function disconnectBackend(){
+  localStorage.removeItem('ll_endpoint');
+  localStorage.removeItem('ll_key');
+  API_URL = ''; API_KEY = '';
+  $('endpointInput').value = ''; $('secretInput').value = '';
+  $('appBody').style.display = 'none';
+  $('connectGate').style.display = '';
+  $('btnSync').style.display = 'none';
+  $('btnDisconnect').style.display = 'none';
+  setFileStatus(false, 'not_connected');
+}
+
+async function loadStateFromServer(manual){
+  if(!manual) $('connectError').textContent = '';
+  try{
+    const res = await fetch(`${API_URL}?action=load&key=${encodeURIComponent(API_KEY)}`);
+    const data = await res.json();
+    if(data.error) throw new Error(data.error);
+    state.habits = data.habits || [];
+    state.settings = data.settings || { overallThreshold: 70 };
+    state.logs = data.logs || {};
+    localStorage.setItem('ll_endpoint', API_URL);
+    localStorage.setItem('ll_key', API_KEY);
+    $('connectGate').style.display = 'none';
+    $('appBody').style.display = '';
+    $('btnSync').style.display = '';
+    $('btnDisconnect').style.display = '';
+    setFileStatus(true, manual ? 'synced' : 'connected');
+    renderAll();
+  }catch(err){
+    console.error(err);
+    if(manual){
+      setFileStatus(true, 'sync failed — try again');
+    } else {
+      $('connectError').textContent = 'could not connect — check the url and key';
+    }
+  }
+}
+
+async function saveToFile(){
+  if(!API_URL || !API_KEY) return;
+  try{
+    const payload = { habits: state.habits, settings: state.settings, logs: state.logs };
+    const res = await fetch(`${API_URL}?action=save&key=${encodeURIComponent(API_KEY)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if(data.error) throw new Error(data.error);
+    setFileStatus(true, 'connected');
+  }catch(err){
+    console.error(err);
+    setFileStatus(true, 'save failed — will retry next edit');
+  }
+}
+
+/* ============================================================
+   RENDER: today entry
+============================================================ */
+function renderHabitRows(){
+  const container = $('habitRows');
+  container.innerHTML = '';
+  const entry = state.logs[todayKey()] || {};
+  if(state.habits.length===0){
+    container.innerHTML = '<div class="empty-note">no habits yet — add one below</div>';
+    return;
+  }
+  state.habits.forEach(h=>{
+    const row = document.createElement('div');
+    row.className = 'habit-row';
+    if(h.type==='boolean'){
+      const active = entry[h.id]===true || entry[h.id]==='TRUE' || entry[h.id]===1;
+      row.innerHTML = `
+        <div class="habit-name">${h.name} <span class="type-tag">bool</span></div>
+        <div class="toggle ${active?'active':''}" data-id="${h.id}"><div class="knob"></div></div>
+      `;
+      row.querySelector('.toggle').onclick = function(){
+        this.classList.toggle('active');
+        renderGoalsDonut();
+      };
+    } else if(h.type==='derived'){
+      const src = state.habits.find(x=>x.id===h.sourceId);
+      const op = h.operator==='lte' ? '≤' : '≥';
+      row.innerHTML = `
+        <div class="habit-name">${h.name} <span class="type-tag">auto: ${src?src.name:'?'} ${op} ${h.target ?? '—'}</span></div>
+        <div class="derived-status mono" id="derivedStatus_${h.id}">—</div>
+      `;
+      container.appendChild(row);
+      return;
+    } else {
+      const val = entry[h.id]!==undefined && entry[h.id]!=='' ? entry[h.id] : '';
+      row.innerHTML = `
+        <div class="habit-name">${h.name} <span class="type-tag">num</span></div>
+        <div class="num-input-wrap">
+          <input type="number" step="0.1" class="num-input" data-id="${h.id}" value="${val}">
+          <span class="unit">${h.unit||''}</span>
+        </div>
+      `;
+      container.appendChild(row);
+      const inp = row.querySelector('.num-input');
+      inp.oninput = function(){
+        renderGoalsDonut();
+        state.habits.filter(x=>x.type==='derived' && x.sourceId===h.id).forEach(updateDerivedStatusBadge);
+      };
+      return;
+    }
+    container.appendChild(row);
+  });
+  $('notesInput').value = entry.notes || '';
+  state.habits.filter(h=>h.type==='derived').forEach(updateDerivedStatusBadge);
+}
+
+function updateDerivedStatusBadge(h){
+  const el = $(`derivedStatus_${h.id}`);
+  if(!el) return;
+  const src = state.habits.find(x=>x.id===h.sourceId);
+  if(!src){ el.textContent='no source'; return; }
+  const input = document.querySelector(`#habitRows .num-input[data-id="${src.id}"]`);
+  const v = (input && input.value!=='') ? Number(input.value) : getHabitValue(state.logs[todayKey()], src);
+  if(v===undefined || h.target===undefined || h.target===''){ el.textContent='—'; el.className='derived-status mono'; return; }
+  const done = h.operator==='lte' ? v<=h.target : v>=h.target;
+  el.textContent = done ? 'met ✓' : 'not met';
+  el.className = 'derived-status mono ' + (done ? 'ok' : 'bad');
+}
+
+async function saveTodayEntry(){
+  const key = todayKey();
+  const entry = state.logs[key] ? {...state.logs[key]} : {};
+  document.querySelectorAll('#habitRows .toggle').forEach(t=>{
+    entry[t.dataset.id] = t.classList.contains('active');
+  });
+  document.querySelectorAll('#habitRows .num-input').forEach(inp=>{
+    entry[inp.dataset.id] = inp.value === '' ? '' : Number(inp.value);
+  });
+  entry.notes = $('notesInput').value;
+  state.logs[key] = entry;
+
+  await saveToFile();
+  const msg = $('savedMsg');
+  msg.classList.add('show');
+  setTimeout(()=> msg.classList.remove('show'), 2200);
+
+  renderStreakSummary();
+  renderStreaks();
+  renderHeatmapStack();
+  renderWeekly();
+  renderAnalysisControls();
+  renderGoalsDonut();
+}
+
+/* ============================================================
+   RENDER: streaks & monthly goal progress
+============================================================ */
+function isBoolTrue(v){ return v===true || v==='TRUE' || v===1; }
+
+/* A habit counts toward the weighted day score if it's a direct boolean
+   toggle, or a "derived" habit computed by comparing a numeric habit's
+   logged value against a target. */
+function isScorable(h){ return h.type==='boolean' || h.type==='derived'; }
+
+function isHabitDoneOnDate(habit, dateKey){
+  if(habit.type==='boolean'){
+    const e = state.logs[dateKey];
+    return !!(e && isBoolTrue(e[habit.id]));
+  }
+  if(habit.type==='derived'){
+    const src = state.habits.find(h=>h.id===habit.sourceId);
+    if(!src || habit.target===undefined || habit.target==='') return false;
+    const v = getHabitValue(state.logs[dateKey], src);
+    if(v===undefined) return false;
+    return habit.operator==='lte' ? v <= habit.target : v >= habit.target;
+  }
+  return false;
+}
+
+function computeBooleanStats(habit){
+  const sortedDates = Object.keys(state.logs).sort();
+  if(sortedDates.length===0) return {current:0, best:0, pct:0, tracked:0, monthCount:0};
+  const firstDate = parseKey(sortedDates[0]);
+  const today = new Date(); today.setHours(0,0,0,0);
+  let current = 0;
+  let cursor = new Date(today);
+  while(cursor >= firstDate){
+    const k = fmtDate(cursor);
+    if(isHabitDoneOnDate(habit, k)) { current++; cursor.setDate(cursor.getDate()-1); }
+    else break;
+  }
+  let best=0, run=0, trueCount=0, totalCount=0;
+  let d = new Date(firstDate);
+  while(d <= today){
+    const k = fmtDate(d);
+    const e = state.logs[k];
+    const has = habit.type==='derived' ? true : (e && e[habit.id]!==undefined && e[habit.id]!=='');
+    if(has){
+      totalCount++;
+      if(isHabitDoneOnDate(habit, k)){ trueCount++; run++; if(run>best) best=run; }
+      else run=0;
+    } else { run=0; }
+    d.setDate(d.getDate()+1);
+  }
+  const pct = totalCount>0 ? Math.round((trueCount/totalCount)*100) : 0;
+  const monthCount = computeMonthProgress(habit);
+  return {current, best, pct, tracked: totalCount, monthCount};
+}
+
+function computeMonthProgress(habit){
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const today = new Date(); today.setHours(0,0,0,0);
+  let count = 0;
+  for(let day=1; day<=daysInMonth; day++){
+    const d = new Date(year, month, day);
+    if(d > today) break;
+    const k = fmtDate(d);
+    if(isHabitDoneOnDate(habit, k)) count++;
+  }
+  return count;
+}
+
+function computeNumericStats(habit){
+  const vals = Object.values(state.logs)
+    .map(e=> e[habit.id])
+    .filter(v=> v!==undefined && v!=='' && !isNaN(v))
+    .map(Number);
+  if(vals.length===0) return {avg:0, count:0};
+  const avg = vals.reduce((a,b)=>a+b,0)/vals.length;
+  return {avg: Math.round(avg*10)/10, count: vals.length};
+}
+
+function renderStreaks(){
+  const container = $('streakList');
+  container.innerHTML = '';
+  if(state.habits.length===0){
+    container.innerHTML = '<div class="empty-note">no habits configured</div>';
+    return;
+  }
+  state.habits.forEach(h=>{
+    const div = document.createElement('div');
+    div.className = 'card-dark streak-card';
+    if(h.type==='boolean' || h.type==='derived'){
+      const s = computeBooleanStats(h);
+      const hasGoal = h.goal !== undefined && h.goal > 0;
+      const goalPct = hasGoal ? Math.min(100, Math.round((s.monthCount/h.goal)*100)) : null;
+      div.innerHTML = `
+        <div class="top-row">
+          <div class="name">${h.name}</div>
+          <div class="flame">${s.current}<small>d</small></div>
+        </div>
+        ${hasGoal ? `
+          <div class="goal-bar-track"><div class="goal-bar-fill" style="width:${goalPct}%"></div></div>
+          <div class="meta">${s.monthCount}/${h.goal} mo · ${goalPct}%</div>
+        ` : `
+          <div class="meta">${s.pct}% · best ${s.best}</div>
+        `}
+      `;
+    } else {
+      const s = computeNumericStats(h);
+      div.innerHTML = `
+        <div class="top-row">
+          <div class="name">${h.name}</div>
+          <div class="flame">${s.avg}<small>avg ${h.unit||''}</small></div>
+        </div>
+        <div class="meta">${s.count} entries</div>
+      `;
+    }
+    container.appendChild(div);
+  });
+}
+
+/* ============================================================
+   RENDER: heatmap, stacked per habit — month or year view
+============================================================ */
+function buildMonthCalendarHTML(habit){
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const firstDow = new Date(year, month, 1).getDay();
+  const today = new Date(); today.setHours(0,0,0,0);
+  let html = `<div class="habit-heatmap-block"><div class="habit-heatmap-label">${habit.name}</div><div class="month-cal-grid">`;
+  for(let i=0;i<firstDow;i++) html += `<div class="hcell future"></div>`;
+  for(let day=1; day<=daysInMonth; day++){
+    const d = new Date(year, month, day);
+    const k = fmtDate(d);
+    if(d > today){
+      html += `<div class="hcell future"></div>`;
+    } else {
+      const done = isHabitDoneOnDate(habit, k);
+      html += `<div class="hcell${done?' done':''}" title="${k}${done?' 1':' 0'}"></div>`;
+    }
+  }
+  html += `</div></div>`;
+  return html;
+}
+
+function buildYearStripHTML(habit){
+  const year = new Date().getFullYear();
+  const start = new Date(year,0,1);
+  const startDow = start.getDay();
+  const today = new Date(); today.setHours(0,0,0,0);
+  let html = `<div class="habit-heatmap-block"><div class="habit-heatmap-label">${habit.name}</div><div class="year-strip-scroll"><div class="year-strip-grid">`;
+  for(let i=0;i<startDow;i++) html += `<div class="hcell future"></div>`;
+  let d = new Date(start);
+  while(d.getFullYear()===year){
+    const k = fmtDate(d);
+    if(d > today){
+      html += `<div class="hcell future"></div>`;
+    } else {
+      const done = isHabitDoneOnDate(habit, k);
+      html += `<div class="hcell${done?' done':''}" title="${k}${done?' 1':' 0'}"></div>`;
+    }
+    d.setDate(d.getDate()+1);
+  }
+  html += `</div></div></div>`;
+  return html;
+}
+
+function renderHeatmapStack(){
+  const container = $('heatmapStack');
+  const scorable = state.habits.filter(isScorable);
+  if(scorable.length===0){
+    container.innerHTML = '<div class="empty-note">no boolean/derived habits to map</div>';
+    return;
+  }
+  const builder = heatmapView==='year' ? buildYearStripHTML : buildMonthCalendarHTML;
+  container.innerHTML = scorable.map(builder).join('');
+}
+
+/* ============================================================
+   RENDER: hero streak summary + daily goals donut
+============================================================ */
+function slug(s){ return s.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''); }
+
+/* Points-weighted day score: earned points / total possible points across
+   every boolean + derived habit, compared against the overall_streak %. */
+function dayCompletionRatio(dateKey){
+  const scorable = state.habits.filter(isScorable);
+  const e = state.logs[dateKey];
+  if(!e && !scorable.some(h=>h.type==='derived')) return 0;
+  const totalPoints = scorable.reduce((sum,h)=> sum + (h.points!==undefined?h.points:1), 0);
+  if(totalPoints===0) return 0;
+  const earned = scorable.reduce((sum,h)=> sum + (isHabitDoneOnDate(h,dateKey) ? (h.points!==undefined?h.points:1) : 0), 0);
+  return earned / totalPoints;
+}
+
+function computeOverallStreak(){
+  const threshold = (state.settings.overallThreshold || 70) / 100;
+  let count=0;
+  let cursor = new Date(); cursor.setHours(0,0,0,0);
+  while(dayCompletionRatio(fmtDate(cursor)) >= threshold){
+    count++;
+    cursor.setDate(cursor.getDate()-1);
+  }
+  return count;
+}
+
+function computeNumericTargetStreak(habit){
+  if(habit.goal===undefined || habit.goal==='') return null;
+  let count=0;
+  let cursor = new Date(); cursor.setHours(0,0,0,0);
+  while(true){
+    const v = getHabitValue(state.logs[fmtDate(cursor)], habit);
+    if(v!==undefined && v>=habit.goal){ count++; cursor.setDate(cursor.getDate()-1); }
+    else break;
+  }
+  return count;
+}
+
+function renderStreakSummary(){
+  if($('thresholdInput')) $('thresholdInput').value = state.settings.overallThreshold;
+  $('overallStreakLabel').textContent = `overall_streak = ${computeOverallStreak()} days`;
+  const list = $('habitStreakList');
+  list.innerHTML = '';
+  state.habits.forEach(h=>{
+    let streak = null, label = '';
+    if(h.type==='boolean' || h.type==='derived'){
+      streak = computeBooleanStats(h).current;
+      label = `${slug(h.name)}_streak = ${streak} days`;
+    } else if(h.goal!==undefined && h.goal!==''){
+      streak = computeNumericTargetStreak(h);
+      label = `${h.goal}${h.unit||''}_${slug(h.name)}_streak = ${streak} days`;
+    }
+    if(streak!==null){
+      const row = document.createElement('div');
+      row.textContent = label;
+      list.appendChild(row);
+    }
+  });
+  if(list.children.length===0){
+    list.innerHTML = '<div class="empty-note">set a goal on a habit to see it here</div>';
+  }
+}
+
+/* Reads TODAY's score live from the DOM (before saving) so the ring updates
+   the instant the person taps a toggle or types a number — not only after
+   log_today. Direct booleans read their toggle; derived habits recompute
+   from their source numeric input compared to its target. */
+function getTodayLiveScore(){
+  const scorable = state.habits.filter(isScorable);
+  const totalPoints = scorable.reduce((s,h)=> s + (h.points!==undefined?h.points:1), 0);
+  if(totalPoints===0) return {earned:0, total:0};
+  let earned = 0;
+  scorable.forEach(h=>{
+    const pts = h.points!==undefined ? h.points : 1;
+    let done = false;
+    if(h.type==='boolean'){
+      const toggle = document.querySelector(`#habitRows .toggle[data-id="${h.id}"]`);
+      done = toggle ? toggle.classList.contains('active') : isHabitDoneOnDate(h, todayKey());
+    } else if(h.type==='derived'){
+      const src = state.habits.find(x=>x.id===h.sourceId);
+      if(src && h.target!==undefined && h.target!==''){
+        const input = document.querySelector(`#habitRows .num-input[data-id="${src.id}"]`);
+        const v = (input && input.value!=='') ? Number(input.value) : getHabitValue(state.logs[todayKey()], src);
+        if(v!==undefined) done = h.operator==='lte' ? v<=h.target : v>=h.target;
+      }
+    }
+    if(done) earned += pts;
+  });
+  return {earned, total: totalPoints};
+}
+
+let goalsDonutChart = null;
+function renderGoalsDonut(){
+  const canvas = $('goalsDonut');
+  if(!canvas) return;
+  const {earned, total} = getTodayLiveScore();
+  const pct = total>0 ? Math.round((earned/total)*100) : 0;
+  $('goalsDonutCenter').textContent = total>0 ? `${pct}%` : 'no habits';
+  if(goalsDonutChart){ goalsDonutChart.destroy(); goalsDonutChart=null; }
+  if(total===0) return;
+  goalsDonutChart = new Chart(canvas.getContext('2d'), {
+    type:'doughnut',
+    data:{ datasets:[{ data:[earned, Math.max(0,total-earned)],
+      backgroundColor:['#1FA971', '#f3f3f3'], borderColor:'#000000', borderWidth:2 }] },
+    options:{ responsive:true, plugins:{legend:{display:false}}, cutout:'72%' }
+  });
+}
+
+/* ============================================================
+   RENDER: weekly diagnostic
+============================================================ */
+function renderWeekly(){
+  const container = $('weeklyList');
+  container.innerHTML = '';
+  const scorable = state.habits.filter(isScorable);
+  if(scorable.length===0){
+    container.innerHTML = '<div class="empty-note">no boolean/derived habits to diagnose</div>';
+    return;
+  }
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  const weeks = [];
+  for(let start=1; start<=daysInMonth; start+=7){
+    weeks.push({start, end: Math.min(start+6, daysInMonth)});
+  }
+
+  weeks.forEach((w, idx)=>{
+    let ratioSum=0, dayCount=0;
+    for(let day=w.start; day<=w.end; day++){
+      const d = new Date(year, month, day);
+      if(d > today) continue;
+      const k = fmtDate(d);
+      if(!state.logs[k]) continue;
+      ratioSum += dayCompletionRatio(k);
+      dayCount++;
+    }
+    const pct = dayCount>0 ? Math.round((ratioSum/dayCount)*100) : null;
+    const row = document.createElement('div');
+    row.className = 'week-row';
+    row.innerHTML = `
+      <div class="week-label">week_${idx+1}<span class="week-range mono">${w.start}-${w.end}</span></div>
+      <div class="week-bar-track"><div class="week-bar-fill ${pct!==null && pct<50 ? 'low':''}" style="width:${pct??0}%"></div></div>
+      <div class="week-pct">${pct===null ? '—' : pct+'%'}</div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+/* ============================================================
+   RENDER: analytics module (trend / dual / stacked / scatter / doughnut)
+============================================================ */
+function getHabitValue(entry, habit, dateKey){
+  if(habit.type==='derived'){
+    return dateKey!==undefined ? (isHabitDoneOnDate(habit, dateKey) ? 1 : 0) : undefined;
+  }
+  if(!entry) return undefined;
+  const v = entry[habit.id];
+  if(v===undefined || v==='') return undefined;
+  if(habit.type==='boolean') return isBoolTrue(v) ? 1 : 0;
+  const n = Number(v);
+  return isNaN(n) ? undefined : n;
+}
+
+function pearson(xs, ys){
+  const n = xs.length;
+  if(n<2) return null;
+  const mx = xs.reduce((a,b)=>a+b,0)/n;
+  const my = ys.reduce((a,b)=>a+b,0)/n;
+  let num=0, dx2=0, dy2=0;
+  for(let i=0;i<n;i++){
+    const dx=xs[i]-mx, dy=ys[i]-my;
+    num += dx*dy; dx2+=dx*dx; dy2+=dy*dy;
+  }
+  const den = Math.sqrt(dx2*dy2);
+  return den===0 ? null : num/den;
+}
+
+function habitOptions(list){
+  return list.map(h=>`<option value="${h.id}">${h.name}${h.unit?` (${h.unit})`:''}</option>`).join('');
+}
+
+function renderAnalysisControls(){
+  const controls = $('analysisControls');
+  const numericHabits = state.habits.filter(h=>h.type==='numeric');
+  const allHabits = state.habits;
+
+  let typeSelectHTML = `
+    <select id="analysisType">
+      <option value="describe">describe</option>
+      <option value="corrmatrix">corr_matrix</option>
+      <option value="goaltrend">goal_trend</option>
+      <option value="trend">trend</option>
+      <option value="dual">dual_axis</option>
+      <option value="stacked">stacked_bar</option>
+      <option value="scatter">scatter_corr</option>
+      <option value="doughnut">completion</option>
+    </select>
+  `;
+
+  const prevType = $('analysisType') ? $('analysisType').value : 'describe';
+  controls.innerHTML = typeSelectHTML;
+  $('analysisType').value = prevType;
+  $('analysisType').onchange = renderAnalysisControls;
+
+  const type = $('analysisType').value;
+  $('analysisTable').style.display='none';
+  $('analysisChart').style.display='block';
+  const extra = document.createElement('div');
+  extra.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;';
+
+  if(type==='describe' || type==='corrmatrix'){
+    // no habit selectors needed — always computed across all applicable habits
+  } else if(type==='trend'){
+    if(numericHabits.length===0){ controls.appendChild(document.createTextNode('')); $('analysisStat').innerHTML = '<div class="empty-note">no numeric habits</div>'; $('analysisChart').getContext('2d').clearRect(0,0,9999,9999); if(analysisChart){analysisChart.destroy(); analysisChart=null;} return; }
+    extra.innerHTML = `<select id="anA">${habitOptions(numericHabits)}</select>`;
+  } else if(type==='dual'){
+    if(allHabits.length<2){ $('analysisStat').innerHTML = '<div class="empty-note">need at least 2 habits</div>'; if(analysisChart){analysisChart.destroy(); analysisChart=null;} controls.appendChild(extra); return; }
+    extra.innerHTML = `<select id="anA">${habitOptions(allHabits)}</select><span class="cmt">vs</span><select id="anB">${habitOptions(allHabits.slice().reverse())}</select>`;
+  } else if(type==='stacked'){
+    if(numericHabits.length===0){ $('analysisStat').innerHTML = '<div class="empty-note">no numeric habits</div>'; if(analysisChart){analysisChart.destroy(); analysisChart=null;} controls.appendChild(extra); return; }
+    const opts = `<option value="">—</option>` + habitOptions(numericHabits);
+    extra.innerHTML = `<select id="anA">${habitOptions(numericHabits)}</select><select id="anB">${opts}</select><select id="anC">${opts}</select>`;
+  } else if(type==='scatter'){
+    if(allHabits.length<2){ $('analysisStat').innerHTML = '<div class="empty-note">need at least 2 habits</div>'; if(analysisChart){analysisChart.destroy(); analysisChart=null;} controls.appendChild(extra); return; }
+    extra.innerHTML = `<select id="anA">${habitOptions(allHabits)}</select><span class="cmt">vs</span><select id="anB">${habitOptions(allHabits.slice().reverse())}</select><label class="chk"><input type="checkbox" id="anLag"> t+1</label>`;
+  } else if(type==='goaltrend'){
+    if(state.habits.filter(isScorable).length===0){ $('analysisStat').innerHTML = '<div class="empty-note">no boolean/derived habits</div>'; if(analysisChart){analysisChart.destroy(); analysisChart=null;} controls.appendChild(extra); return; }
+    extra.innerHTML = `<select id="anPeriod"><option value="week">week</option><option value="month">month</option><option value="year">year</option></select>`;
+  } else if(type==='doughnut'){
+    if(state.habits.filter(isScorable).length===0){ $('analysisStat').innerHTML = '<div class="empty-note">no boolean/derived habits</div>'; if(analysisChart){analysisChart.destroy(); analysisChart=null;} controls.appendChild(extra); return; }
+    extra.innerHTML = `<select id="anPeriod"><option value="week">week</option><option value="month">month</option><option value="year">year</option></select>`;
+  }
+  controls.appendChild(extra);
+  controls.querySelectorAll('select, input').forEach(el=>{
+    if(el.id !== 'analysisType') el.onchange = drawAnalysisChart;
+  });
+  drawAnalysisChart();
+}
+
+const CODE_LINES = {
+  describe: () => `df.describe()`,
+  corrmatrix: () => `df.corr()`,
+  trend: (a) => `df['${a}'].plot()`,
+  dual: (a,b) => `df[['${a}','${b}']].plot(secondary_y='${b}')`,
+  stacked: (a,b,c) => `df[[${[a,b,c].filter(Boolean).map(x=>`'${x}'`).join(', ')}]].plot(kind='bar', stacked=True)`,
+  scatter: (a,b,lag) => lag ? `df['${a}'].corr(df['${b}'].shift(-1))` : `df.plot.scatter(x='${a}', y='${b}')`,
+  doughnut: (period) => `df['bool_cols'].sum().plot.pie()  # ${period}`
+};
+
+function updateCodeLine(type){
+  const el = $('analysisCodeLine');
+  if(!el) return;
+  try{
+    if(type==='describe') el.textContent = CODE_LINES.describe();
+    else if(type==='corrmatrix') el.textContent = CODE_LINES.corrmatrix();
+    else if(type==='trend') el.textContent = CODE_LINES.trend($('anA')?.value || '?');
+    else if(type==='dual') el.textContent = CODE_LINES.dual($('anA')?.value || '?', $('anB')?.value || '?');
+    else if(type==='stacked') el.textContent = CODE_LINES.stacked($('anA')?.value, $('anB')?.value, $('anC')?.value);
+    else if(type==='scatter') el.textContent = CODE_LINES.scatter($('anA')?.value || '?', $('anB')?.value || '?', $('anLag')?.checked);
+    else if(type==='doughnut') el.textContent = CODE_LINES.doughnut($('anPeriod')?.value || 'week');
+  }catch(e){ /* leave previous label */ }
+}
+
+function drawAnalysisChart(){
+  const type = $('analysisType').value;
+  const canvas = $('analysisChart');
+  const tableEl = $('analysisTable');
+  const ctx = canvas.getContext('2d');
+  if(analysisChart){ analysisChart.destroy(); analysisChart=null; }
+  $('analysisStat').textContent = '';
+  updateCodeLine(type);
+
+  if(type==='describe' || type==='corrmatrix'){
+    canvas.style.display='none';
+    tableEl.style.display='block';
+    if(type==='describe') drawDescribeMode(tableEl);
+    else drawCorrMatrixMode(tableEl);
+    return;
+  }
+  canvas.style.display='block';
+  tableEl.style.display='none';
+
+  if(type==='trend') drawTrendMode(ctx);
+  else if(type==='dual') drawDualMode(ctx);
+  else if(type==='stacked') drawStackedMode(ctx);
+  else if(type==='scatter') drawScatterMode(ctx);
+  else if(type==='doughnut') drawDoughnutMode(ctx);
+  else if(type==='goaltrend') drawGoalTrendMode(ctx);
+}
+
+/* ---------- describe() and corr() table modes ---------- */
+function percentile(sortedArr, p){
+  if(sortedArr.length===0) return 0;
+  const idx = (sortedArr.length-1)*p;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  if(lo===hi) return sortedArr[lo];
+  return sortedArr[lo] + (sortedArr[hi]-sortedArr[lo])*(idx-lo);
+}
+function round2(n){ return Math.round(n*100)/100; }
+
+function describeStats(vals){
+  const sorted = vals.slice().sort((a,b)=>a-b);
+  const n = sorted.length;
+  if(n===0) return {count:0, mean:0, std:0, min:0, p25:0, p50:0, p75:0, max:0};
+  const mean = sorted.reduce((a,b)=>a+b,0)/n;
+  const variance = n>1 ? sorted.reduce((a,b)=>a+(b-mean)**2,0)/(n-1) : 0;
+  return {
+    count:n, mean:round2(mean), std:round2(Math.sqrt(variance)),
+    min:round2(sorted[0]), p25:round2(percentile(sorted,0.25)),
+    p50:round2(percentile(sorted,0.5)), p75:round2(percentile(sorted,0.75)),
+    max:round2(sorted[n-1])
+  };
+}
+
+function drawDescribeMode(container){
+  const numericHabits = state.habits.filter(h=>h.type==='numeric');
+  if(numericHabits.length===0){
+    container.innerHTML = '<div class="empty-note">no numeric habits</div>';
+    return;
+  }
+  const stats = numericHabits.map(h=>({
+    habit:h, s: describeStats(Object.entries(state.logs).map(([dk,e])=>getHabitValue(e,h,dk)).filter(v=>v!==undefined))
+  }));
+  const rows = ['count','mean','std','min','p25','p50','p75','max'];
+  let html = '<div class="describe-wrap"><table class="describe-table"><thead><tr><th></th>';
+  stats.forEach(s=> html += `<th>${s.habit.name}</th>`);
+  html += '</tr></thead><tbody>';
+  rows.forEach(r=>{
+    html += `<tr><th>${r}</th>`;
+    stats.forEach(s=> html += `<td>${s.s[r]}</td>`);
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  container.innerHTML = html;
+}
+
+function lerpColor(c1,c2,t){
+  const r = Math.round(c1[0]+(c2[0]-c1[0])*t);
+  const g = Math.round(c1[1]+(c2[1]-c1[1])*t);
+  const b = Math.round(c1[2]+(c2[2]-c1[2])*t);
+  return `rgb(${r},${g},${b})`;
+}
+function corrColor(r){
+  if(r===null || isNaN(r)) return '#f3f3f3';
+  const t = Math.max(-1, Math.min(1, r));
+  return t>=0 ? lerpColor([255,255,255],[0,112,209], t) : lerpColor([255,255,255],[200,27,58], -t);
+}
+
+function drawCorrMatrixMode(container){
+  const habits = state.habits;
+  if(habits.length<2){
+    container.innerHTML = '<div class="empty-note">need at least 2 habits</div>';
+    return;
+  }
+  const series = habits.map(h => {
+    const map = {};
+    Object.keys(state.logs).forEach(k=>{
+      const v = getHabitValue(state.logs[k], h, k);
+      if(v!==undefined) map[k]=v;
+    });
+    return map;
+  });
+  const matrix = habits.map((hA,i)=> habits.map((hB,j)=>{
+    if(i===j) return 1;
+    const xs=[], ys=[];
+    Object.keys(series[i]).forEach(k=>{
+      if(series[j][k]!==undefined){ xs.push(series[i][k]); ys.push(series[j][k]); }
+    });
+    return pearson(xs, ys);
+  }));
+
+  let html = '<table class="corr-table"><thead><tr><th></th>';
+  habits.forEach(h=> html += `<th title="${h.name}">${h.name.slice(0,4)}</th>`);
+  html += '</tr></thead><tbody>';
+  habits.forEach((hA,i)=>{
+    html += `<tr><th class="rowhead" title="${hA.name}">${hA.name.slice(0,8)}</th>`;
+    habits.forEach((hB,j)=>{
+      const r = matrix[i][j];
+      const bg = corrColor(r);
+      const textColor = (r!==null && Math.abs(r)>0.55) ? '#fff' : 'var(--ink)';
+      html += `<td class="corr-cell" style="background:${bg}; color:${textColor};" title="${hA.name} vs ${hB.name}">${r===null?'—':r.toFixed(2)}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+function drawTrendMode(ctx){
+  const habitId = $('anA')?.value;
+  if(!habitId) return;
+  const habit = state.habits.find(h=>h.id===habitId);
+  const sortedDates = Object.keys(state.logs).sort();
+  const cutoff = addDays(new Date(), -90);
+  const points = sortedDates
+    .filter(k => parseKey(k) >= cutoff)
+    .map(k => ({x:k, y: getHabitValue(state.logs[k], habit, k)}))
+    .filter(p => p.y !== undefined);
+
+  analysisChart = new Chart(ctx, {
+    type:'line',
+    data:{ labels: points.map(p=>p.x.slice(5)), datasets:[{
+      label: habit.name, data: points.map(p=>p.y),
+      borderColor:'#0070d1', backgroundColor:'rgba(0,112,209,0.10)', tension:0.2, fill:true, pointRadius:2
+    }]},
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{ x:{grid:{display:false}, ticks:{font:{family:'JetBrains Mono', size:9}, maxTicksLimit:10}},
+               y:{grid:{color:'rgba(0,0,0,0.06)'}, ticks:{font:{family:'JetBrains Mono', size:9}}} } }
+  });
+}
+
+function drawDualMode(ctx){
+  const idA = $('anA')?.value, idB = $('anB')?.value;
+  if(!idA || !idB) return;
+  const hA = state.habits.find(h=>h.id===idA), hB = state.habits.find(h=>h.id===idB);
+  const sortedDates = Object.keys(state.logs).sort();
+  const cutoff = addDays(new Date(), -90);
+  const dates = sortedDates.filter(k=> parseKey(k) >= cutoff);
+  const dataA = dates.map(k=>getHabitValue(state.logs[k], hA, k));
+  const dataB = dates.map(k=>getHabitValue(state.logs[k], hB, k));
+
+  analysisChart = new Chart(ctx, {
+    type:'line',
+    data:{ labels: dates.map(d=>d.slice(5)), datasets:[
+      {label:hA.name, data:dataA, borderColor:'#0070d1', backgroundColor:'transparent', yAxisID:'y', tension:0.2, pointRadius:2, spanGaps:true},
+      {label:hB.name, data:dataB, borderColor:'#004d8d', borderDash:[4,3], backgroundColor:'transparent', yAxisID:'y1', tension:0.2, pointRadius:2, spanGaps:true}
+    ]},
+    options:{ responsive:true, plugins:{legend:{display:true, labels:{font:{family:'JetBrains Mono', size:10}}}},
+      scales:{
+        x:{grid:{display:false}, ticks:{font:{family:'JetBrains Mono', size:9}, maxTicksLimit:10}},
+        y:{position:'left', grid:{color:'rgba(0,0,0,0.06)'}, ticks:{font:{family:'JetBrains Mono', size:9}}},
+        y1:{position:'right', grid:{display:false}, ticks:{font:{family:'JetBrains Mono', size:9}}}
+      } }
+  });
+}
+
+function drawStackedMode(ctx){
+  const ids = [$('anA')?.value, $('anB')?.value, $('anC')?.value].filter(Boolean);
+  if(ids.length===0) return;
+  const habits = ids.map(id=>state.habits.find(h=>h.id===id));
+  const sortedDates = Object.keys(state.logs).sort();
+  const cutoff = addDays(new Date(), -14);
+  const dates = sortedDates.filter(k=> parseKey(k) >= cutoff);
+  const colors = ['#0070d1','#53b1ff','#004d8d'];
+
+  analysisChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels: dates.map(d=>d.slice(5)), datasets: habits.map((h,i)=>({
+      label:h.name, data: dates.map(k=> getHabitValue(state.logs[k], h, k) ?? 0),
+      backgroundColor: colors[i], stack:'s1'
+    })) },
+    options:{ responsive:true, plugins:{legend:{display:true, labels:{font:{family:'JetBrains Mono', size:10}}}},
+      scales:{ x:{stacked:true, grid:{display:false}, ticks:{font:{family:'JetBrains Mono', size:9}}},
+               y:{stacked:true, grid:{color:'rgba(0,0,0,0.06)'}, ticks:{font:{family:'JetBrains Mono', size:9}}} } }
+  });
+}
+
+function drawScatterMode(ctx){
+  const idA = $('anA')?.value, idB = $('anB')?.value, lag = $('anLag')?.checked;
+  if(!idA || !idB) return;
+  const hA = state.habits.find(h=>h.id===idA), hB = state.habits.find(h=>h.id===idB);
+  const sortedDates = Object.keys(state.logs).sort();
+  const points = [];
+  sortedDates.forEach(k=>{
+    const valA = getHabitValue(state.logs[k], hA, k);
+    if(valA===undefined) return;
+    const keyB = lag ? fmtDate(addDays(parseKey(k),1)) : k;
+    const valB = getHabitValue(state.logs[keyB], hB, keyB);
+    if(valB===undefined) return;
+    points.push({x:valA, y:valB});
+  });
+
+  analysisChart = new Chart(ctx, {
+    type:'scatter',
+    data:{ datasets:[{ label:`${hA.name} vs ${hB.name}${lag?' (t+1)':''}`, data: points,
+      backgroundColor:'#0070d1', pointRadius:4 }] },
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{ x:{title:{display:true, text:hA.name, font:{family:'JetBrains Mono', size:10}}, grid:{color:'rgba(0,0,0,0.06)'}, ticks:{font:{family:'JetBrains Mono', size:9}}},
+               y:{title:{display:true, text:hB.name, font:{family:'JetBrains Mono', size:10}}, grid:{color:'rgba(0,0,0,0.06)'}, ticks:{font:{family:'JetBrains Mono', size:9}}} } }
+  });
+
+  const r = pearson(points.map(p=>p.x), points.map(p=>p.y));
+  $('analysisStat').textContent = r===null
+    ? `n=${points.length} — not enough paired data`
+    : `r=${r.toFixed(2)} · n=${points.length} · correlation, not causation`;
+}
+
+function drawDoughnutMode(ctx){
+  const period = $('anPeriod')?.value || 'week';
+  const scorable = state.habits.filter(isScorable);
+  const today = new Date(); today.setHours(0,0,0,0);
+  let start;
+  if(period==='week'){ start = addDays(today, -6); }
+  else if(period==='year'){ start = new Date(today.getFullYear(), 0, 1); }
+  else { start = new Date(today.getFullYear(), today.getMonth(), 1); }
+
+  let earned=0, total=0;
+  let d = new Date(start);
+  while(d <= today){
+    const k = fmtDate(d);
+    if(state.logs[k]){
+      scorable.forEach(h=>{
+        const pts = h.points!==undefined ? h.points : 1;
+        total += pts;
+        if(isHabitDoneOnDate(h,k)) earned += pts;
+      });
+    }
+    d.setDate(d.getDate()+1);
+  }
+
+  analysisChart = new Chart(ctx, {
+    type:'doughnut',
+    data:{ labels:['earned','missed'], datasets:[{ data:[earned, Math.max(0,total-earned)],
+      backgroundColor:['#0070d1', '#f3f3f3'], borderWidth:0 }] },
+    options:{ responsive:true, plugins:{legend:{display:true, position:'bottom', labels:{font:{family:'JetBrains Mono', size:10}}}}, cutout:'70%' }
+  });
+
+  const pct = total>0 ? Math.round(earned/total*100) : 0;
+  $('analysisStat').textContent = `${pct}% · ${earned}/${total} pts`;
+}
+
+/* goal_trend: daily points earned vs. the flat threshold line derived from
+   the overall_streak % setting — green bars above it, red below, plus the
+   period average compared to that baseline. */
+function drawGoalTrendMode(ctx){
+  const period = $('anPeriod')?.value || 'week';
+  const scorable = state.habits.filter(isScorable);
+  const totalPoints = scorable.reduce((s,h)=> s + (h.points!==undefined?h.points:1), 0);
+  if(totalPoints===0) return;
+  const thresholdPoints = Math.round((state.settings.overallThreshold/100) * totalPoints * 10) / 10;
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  let start;
+  if(period==='week') start = addDays(today, -6);
+  else if(period==='year') start = new Date(today.getFullYear(), 0, 1);
+  else start = new Date(today.getFullYear(), today.getMonth(), 1);
+
+  const labels = [];
+  const counts = [];
+  let d = new Date(start);
+  while(d <= today){
+    const k = fmtDate(d);
+    const c = state.logs[k]
+      ? scorable.reduce((s,h)=> s + (isHabitDoneOnDate(h,k) ? (h.points!==undefined?h.points:1) : 0), 0)
+      : 0;
+    labels.push(k.slice(5));
+    counts.push(c);
+    d.setDate(d.getDate()+1);
+  }
+
+  const barColors = counts.map(c => c>=thresholdPoints ? '#1FA971' : '#c81b3a');
+
+  analysisChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels, datasets:[
+      { type:'bar', label:'points earned', data:counts, backgroundColor:barColors, borderRadius:3, order:2, barPercentage:0.7 },
+      { type:'line', label:'threshold', data:labels.map(()=>thresholdPoints), borderColor:'#000000',
+        borderDash:[6,4], borderWidth:1.5, pointRadius:0, fill:false, tension:0, order:1 }
+    ]},
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{
+        x:{ grid:{display:false}, ticks:{font:{family:'JetBrains Mono', size:9}, maxTicksLimit:16} },
+        y:{ beginAtZero:true, ticks:{font:{family:'JetBrains Mono', size:9}}, grid:{color:'rgba(0,0,0,0.06)'} }
+      } }
+  });
+
+  const avg = counts.length>0 ? counts.reduce((a,b)=>a+b,0)/counts.length : 0;
+  const avgRounded = Math.round(avg*10)/10;
+  const cmp = avg >= thresholdPoints ? 'above baseline' : 'below baseline';
+  $('analysisStat').textContent = `avg ${avgRounded} pts/day · threshold ${thresholdPoints} pts/day (${state.settings.overallThreshold}%) · ${cmp}`;
+}
+
+/* ============================================================
+   MANAGE HABITS + PRESETS
+============================================================ */
+function renderManageList(){
+  const container = $('manageList');
+  container.innerHTML = '';
+  if(state.habits.length===0){
+    container.innerHTML = '<div class="empty-note">no habits configured</div>';
+    return;
+  }
+  const numericHabits = state.habits.filter(h=>h.type==='numeric');
+  const typeTag = {boolean:'bool', numeric:'num', derived:'derived'};
+
+  state.habits.forEach((h, idx)=>{
+    const row = document.createElement('div');
+    row.className = 'manage-row';
+    let fieldsHTML = '';
+
+    if(h.type==='boolean'){
+      fieldsHTML = `
+        <span class="goal-label">points</span><input type="number" class="points-input" data-idx="${idx}" value="${h.points!==undefined?h.points:''}" placeholder="1">
+        <span class="goal-label">goal/mo</span><input type="number" class="goal-input" data-idx="${idx}" value="${h.goal!==undefined?h.goal:''}" placeholder="—">
+      `;
+    } else if(h.type==='numeric'){
+      fieldsHTML = `
+        <span class="goal-label">target/day</span><input type="number" class="goal-input" data-idx="${idx}" value="${h.goal!==undefined?h.goal:''}" placeholder="—">
+        <span class="unit">${h.unit||''}</span>
+      `;
+    } else if(h.type==='derived'){
+      const srcOptions = numericHabits.map(s=>`<option value="${s.id}" ${s.id===h.sourceId?'selected':''}>${s.name}</option>`).join('');
+      fieldsHTML = `
+        <span class="goal-label">from</span>
+        <select class="derived-source" data-idx="${idx}">${srcOptions}</select>
+        <select class="derived-operator" data-idx="${idx}">
+          <option value="gte" ${h.operator!=='lte'?'selected':''}>≥</option>
+          <option value="lte" ${h.operator==='lte'?'selected':''}>≤</option>
+        </select>
+        <input type="number" class="derived-target" data-idx="${idx}" value="${h.target!==undefined?h.target:''}" placeholder="target" style="width:64px;">
+        <span class="goal-label">points</span><input type="number" class="points-input" data-idx="${idx}" value="${h.points!==undefined?h.points:''}" placeholder="1">
+      `;
+    }
+
+    row.innerHTML = `
+      <input type="text" value="${h.name}" data-idx="${idx}" class="manage-name">
+      <span class="type-tag">${typeTag[h.type]||h.type}</span>
+      ${fieldsHTML}
+      <button class="btn-text-danger" data-idx="${idx}">rm</button>
+    `;
+
+    row.querySelector('.manage-name').onchange = (e)=>{
+      state.habits[idx].name = e.target.value;
+      saveToFile().then(()=>renderAll());
+    };
+    const goalInput = row.querySelector('.goal-input');
+    if(goalInput){
+      goalInput.onchange = (e)=>{
+        const v = e.target.value;
+        state.habits[idx].goal = v==='' ? undefined : Number(v);
+        saveToFile().then(()=>renderAll());
+      };
+    }
+    const pointsInput = row.querySelector('.points-input');
+    if(pointsInput){
+      pointsInput.onchange = (e)=>{
+        const v = e.target.value;
+        state.habits[idx].points = v==='' ? undefined : Number(v);
+        saveToFile().then(()=>renderAll());
+      };
+    }
+    const srcSel = row.querySelector('.derived-source');
+    if(srcSel){
+      srcSel.onchange = (e)=>{ state.habits[idx].sourceId = e.target.value; saveToFile().then(()=>renderAll()); };
+    }
+    const opSel = row.querySelector('.derived-operator');
+    if(opSel){
+      opSel.onchange = (e)=>{ state.habits[idx].operator = e.target.value; saveToFile().then(()=>renderAll()); };
+    }
+    const targetInput = row.querySelector('.derived-target');
+    if(targetInput){
+      targetInput.onchange = (e)=>{
+        const v = e.target.value;
+        state.habits[idx].target = v==='' ? undefined : Number(v);
+        saveToFile().then(()=>renderAll());
+      };
+    }
+    row.querySelector('.btn-text-danger').onclick = ()=>{
+      if(confirm(`rm "${h.name}"? logged data stays in the file but won't show here.`)){
+        state.habits.splice(idx,1);
+        saveToFile().then(()=>renderAll());
+      }
+    };
+    container.appendChild(row);
+  });
+}
+
+function updateAddHabitFormVisibility(){
+  const type = $('newHabitType').value;
+  $('newHabitUnit').style.display = type==='numeric' ? 'inline-block' : 'none';
+  $('newHabitGoal').style.display = (type==='boolean' || type==='numeric') ? 'inline-block' : 'none';
+  $('newHabitPoints').style.display = (type==='boolean' || type==='derived') ? 'inline-block' : 'none';
+  const isDerived = type==='derived';
+  $('newHabitSource').style.display = isDerived ? 'inline-block' : 'none';
+  $('newHabitOperator').style.display = isDerived ? 'inline-block' : 'none';
+  $('newHabitTarget').style.display = isDerived ? 'inline-block' : 'none';
+  if(isDerived){
+    const numericHabits = state.habits.filter(h=>h.type==='numeric');
+    $('newHabitSource').innerHTML = numericHabits.length
+      ? numericHabits.map(h=>`<option value="${h.id}">${h.name}</option>`).join('')
+      : '<option value="">no numeric habits yet</option>';
+  }
+}
+
+function addHabit(){
+  const nameInput = $('newHabitName');
+  const name = nameInput.value.trim();
+  if(!name) return;
+  const type = $('newHabitType').value;
+  const goalVal = $('newHabitGoal').value;
+  const pointsVal = $('newHabitPoints').value;
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'') || `habit_${Date.now()}`;
+  let finalId = id, n=1;
+  while(state.habits.find(h=>h.id===finalId)){ finalId = `${id}_${n++}`; }
+
+  const habit = {id:finalId, name, type};
+  if(type==='numeric'){
+    habit.unit = $('newHabitUnit').value.trim();
+    if(goalVal!=='') habit.goal = Number(goalVal);
+  } else if(type==='boolean'){
+    if(goalVal!=='') habit.goal = Number(goalVal);
+    if(pointsVal!=='') habit.points = Number(pointsVal);
+  } else if(type==='derived'){
+    const sourceId = $('newHabitSource').value;
+    if(!sourceId){ alert('add a numeric habit first — derived habits need one to read from.'); return; }
+    habit.sourceId = sourceId;
+    habit.operator = $('newHabitOperator').value;
+    const targetVal = $('newHabitTarget').value;
+    if(targetVal!=='') habit.target = Number(targetVal);
+    if(pointsVal!=='') habit.points = Number(pointsVal);
+  }
+
+  state.habits.push(habit);
+  nameInput.value=''; $('newHabitGoal').value=''; $('newHabitPoints').value=''; $('newHabitTarget').value=''; $('newHabitUnit').value='';
+  saveToFile().then(()=>renderAll());
+}
+
+function renderPresets(){
+  const row = $('presetsRow');
+  row.innerHTML = '';
+  HABIT_PRESETS.forEach(p=>{
+    const btn = document.createElement('button');
+    btn.className = 'btn-preset';
+    btn.textContent = `+ ${p.name}`;
+    btn.onclick = ()=> addPresetHabit(p);
+    row.appendChild(btn);
+  });
+}
+
+function addPresetHabit(preset){
+  const id = preset.name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+  if(state.habits.find(h=>h.id===id)) return;
+  const habit = {id, name:preset.name, type:preset.type};
+  if(preset.type==='numeric') habit.unit = preset.unit || '';
+  if(preset.type==='boolean' && preset.goal) habit.goal = preset.goal;
+  if(preset.type==='boolean' && preset.points!==undefined) habit.points = preset.points;
+  state.habits.push(habit);
+  saveToFile().then(()=>renderAll());
+}
+
+/* ============================================================
+   RENDER ALL
+============================================================ */
+function renderAll(){
+  renderStreakSummary();
+  renderHabitRows();
+  renderStreaks();
+  renderHeatmapStack();
+  renderWeekly();
+  renderAnalysisControls();
+  renderGoalsDonut();
+  renderManageList();
+  updateAddHabitFormVisibility();
+}
+
+init();
+</script>
+</body>
+</html>
