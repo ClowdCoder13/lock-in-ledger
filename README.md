@@ -32,3 +32,10 @@ URL — open that on your iPhone and "Add to Home Screen" for an app-like icon.
 - ✅ Cloud sync via Google Sheets (this migration)
 - ⏳ Mobile-specific layout — not started
 - ⏳ Gym tracker sub-module — deferred, see PROJECT-BRIEF.md §10
+
+## Note on `lock-in-ledger.xlsx`
+
+If present alongside these files, that's a local backup of real habit data
+from before the Google Sheets migration — kept for reference only, git-
+ignored, and never pushed to the repo since this project is public on
+GitHub Pages.

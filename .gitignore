@@ -1,2 +1,5 @@
 .DS_Store
 Thumbs.db
+
+# Legacy local backup — real personal habit data, never goes in the repo
+lock-in-ledger.xlsx
